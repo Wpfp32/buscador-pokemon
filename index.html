@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Buscador de Pokémon</title>
+    <!-- 1. Carregando o Tailwind CSS (para responsividade e estilo) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 2. Carregando a fonte Inter (preferida pelo Tailwind) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        // Configuração para usar a fonte Inter
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Pequeno ajuste para a animação de carregamento */
+        .spinner {
+            border-top-color: #3498db;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans flex items-center justify-center min-h-screen p-4">
+
+    <!-- Container principal do App -->
+    <div class="bg-white p-6 md:p-8 rounded-xl shadow-2xl w-full max-w-md">
+        
+        <h1 class="text-3xl font-bold text-center text-blue-600 mb-6">
+            Buscador de Pokémon
+        </h1>
+
+        <!-- Formulário de Busca -->
+        <form id="searchForm" class="flex space-x-2 mb-4">
+            <input 
+                type="text" 
+                id="pokemonInput"
+                placeholder="Digite o nome ou ID do Pokémon"
+                class="flex-1 p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                required
+            >
+            <button 
+                type="submit"
+                class="p-3 bg-blue-500 text-white font-semibold rounded-lg hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition"
+            >
+                Buscar
+            </button>
+        </form>
+
+        <!-- Área de Feedback (Carregamento, Erro, Resultado) -->
+        <div id="feedbackArea">
+            
+            <!-- 1. Estado de Carregamento (Oculto por padrão) -->
+            <div id="loading" class="text-center p-4 hidden">
+                <div class="spinner w-8 h-8 border-4 border-gray-200 rounded-full mx-auto"></div>
+                <p class="text-gray-500 mt-2">Buscando...</p>
+            </div>
+
+            <!-- 2. Mensagem de Erro (Oculta por padrão) -->
+            <div id="errorMessage" class="text-center p-4 bg-red-100 text-red-700 rounded-lg hidden">
+                <!-- O texto do erro será inserido via JS -->
+            </div>
+
+            <!-- 3. Card de Resultado (Oculto por padrão) -->
+            <div id="pokemonCard" class="border border-gray-200 rounded-lg shadow-lg overflow-hidden hidden">
+                <!-- Imagem -->
+                <div class="bg-gray-100 p-4">
+                    <img 
+                        id="pokemonImage" 
+                        src="https://placehold.co/150x150/f0f0f0/ccc?text=?" 
+                        alt="Imagem do Pokémon" 
+                        class="w-32 h-32 md:w-40 md:h-40 mx-auto"
+                        onerror="this.src='https://placehold.co/150x150/f0f0f0/ccc?text=Not%20Found'"
+                    >
+                </div>
+
+                <!-- Informações -->
+                <div class="p-4 md:p-6">
+                    <h2 id="pokemonName" class="text-2xl font-bold text-center capitalize mb-2">
+                        ---
+                    </h2>
+                    <p id="pokemonId" class="text-center text-gray-500 text-sm mb-4">
+                        #---
+                    </p>
+
+                    <!-- Tipos -->
+                    <div id="pokemonTypes" class="flex justify-center gap-2 mb-4">
+                        <!-- Tipos serão inseridos aqui via JS -->
+                    </div>
+
+                    <!-- Stats (Altura e Peso) -->
+                    <div class="grid grid-cols-2 gap-4 text-center">
+                        <div>
+                            <p class="font-bold text-lg" id="pokemonHeight">-- m</p>
+                            <p class="text-sm text-gray-600">Altura</p>
+                        </div>
+                        <div>
+                            <p class="font-bold text-lg" id="pokemonWeight">-- kg</p>
+                            <p class="text-sm text-gray-600">Peso</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- 3. JavaScript para a lógica da API -->
+    <script>
+        // Espera o DOM carregar completamente
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // --- Seleção dos Elementos do DOM ---
+            const searchForm = document.getElementById('searchForm');
+            const pokemonInput = document.getElementById('pokemonInput');
+            const loading = document.getElementById('loading');
+            const errorMessage = document.getElementById('errorMessage');
+            const pokemonCard = document.getElementById('pokemonCard');
+
+            // Elementos dentro do Card
+            const pokemonImage = document.getElementById('pokemonImage');
+            const pokemonName = document.getElementById('pokemonName');
+            const pokemonId = document.getElementById('pokemonId');
+            const pokemonTypes = document.getElementById('pokemonTypes');
+            const pokemonHeight = document.getElementById('pokemonHeight');
+            const pokemonWeight = document.getElementById('pokemonWeight');
+
+            const API_BASE_URL = 'https://pokeapi.co/api/v2/pokemon/';
+
+            // Cores para os tipos de Pokémon (para ficar mais bonito)
+            const typeColors = {
+                normal: 'bg-gray-400',
+                fire: 'bg-orange-500',
+                water: 'bg-blue-500',
+                electric: 'bg-yellow-400',
+                grass: 'bg-green-500',
+                ice: 'bg-cyan-300',
+                fighting: 'bg-red-700',
+                poison: 'bg-purple-500',
+                ground: 'bg-yellow-700',
+                flying: 'bg-indigo-300',
+                psychic: 'bg-pink-500',
+                bug: 'bg-lime-500',
+                rock: 'bg-yellow-900',
+                ghost: 'bg-indigo-700',
+                dragon: 'bg-indigo-900',
+                dark: 'bg-gray-700',
+                steel: 'bg-gray-500',
+                fairy: 'bg-pink-300',
+            };
+
+            // --- Função Principal de Busca ---
+            const handleSearch = async (event) => {
+                // Previne o recarregamento da página
+                event.preventDefault(); 
+                
+                const query = pokemonInput.value.trim().toLowerCase();
+                if (!query) return; // Não faz nada se o input estiver vazio
+
+                // 1. Resetar a UI e mostrar Carregamento
+                pokemonCard.classList.add('hidden');
+                errorMessage.classList.add('hidden');
+                loading.classList.remove('hidden');
+
+                try {
+                    // 2. Fazer a chamada à API
+                    const response = await fetch(API_BASE_URL + query);
+
+                    if (!response.ok) {
+                        // Trata erros da API (ex: Pokémon não encontrado)
+                        throw new Error('Pokémon não encontrado. Tente outro nome ou ID.');
+                    }
+
+                    const data = await response.json();
+                    
+                    // 3. Exibir os dados
+                    displayPokemonData(data);
+
+                } catch (error) {
+                    // 4. Exibir Erros
+                    displayError(error.message);
+                } finally {
+                    // 5. Esconder o Carregamento
+                    loading.classList.add('hidden');
+                }
+            };
+
+            // --- Função para Exibir os Dados do Pokémon ---
+            const displayPokemonData = (data) => {
+                pokemonName.textContent = data.name;
+                pokemonId.textContent = `#${data.id.toString().padStart(3, '0')}`;
+                pokemonImage.src = data.sprites.other['official-artwork'].front_default || data.sprites.front_default;
+                pokemonImage.alt = data.name;
+
+                // Formatar altura (vem em decímetros) e peso (vem em hectogramas)
+                pokemonHeight.textContent = `${data.height / 10} m`;
+                pokemonWeight.textContent = `${data.weight / 10} kg`;
+
+                // Limpar tipos anteriores e adicionar os novos
+                pokemonTypes.innerHTML = '';
+                data.types.forEach(typeInfo => {
+                    const typeName = typeInfo.type.name;
+                    const color = typeColors[typeName] || 'bg-gray-400';
+                    const typeBadge = document.createElement('span');
+                    typeBadge.textContent = typeName;
+                    // Classes do Tailwind para o "badge" de tipo
+                    typeBadge.className = `px-3 py-1 text-white text-sm font-medium rounded-full ${color} capitalize`;
+                    pokemonTypes.appendChild(typeBadge);
+                });
+
+                // Mostrar o card
+                pokemonCard.classList.remove('hidden');
+            };
+
+            // --- Função para Exibir Erros ---
+            const displayError = (message) => {
+                errorMessage.textContent = message;
+                errorMessage.classList.remove('hidden');
+            };
+
+            // --- Adicionar o "escutador" de evento ao formulário ---
+            searchForm.addEventListener('submit', handleSearch);
+        });
+    </script>
+</body>
+</html>
